@@ -118,7 +118,7 @@ class MenuView @JvmOverloads constructor(
                 })
         }
         if (!isGif && icon == null) {
-            icon = BitmapFactory.decodeResource(context.resources, R.drawable.img_app)
+            icon = BitmapFactory.decodeResource(context.resources, R.drawable.limx_icon)
         }
     }
 
