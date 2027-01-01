@@ -1,22 +1,13 @@
 package com.tungsten.fcl.upgrade;
 
-import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.widget.Toast;
 
-import com.google.gson.reflect.TypeToken;
 import com.tungsten.fcl.R;
 import com.tungsten.fclcore.task.Schedulers;
 import com.tungsten.fclcore.task.Task;
-import com.tungsten.fclcore.util.gson.JsonUtils;
-import com.tungsten.fclcore.util.io.NetworkUtils;
-import com.tungsten.fcllibrary.util.LocaleUtils;
-
-import java.util.ArrayList;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 public class UpdateChecker {
 
@@ -26,40 +17,49 @@ public class UpdateChecker {
     private static UpdateChecker instance;
 
     public static UpdateChecker getInstance() {
-        if (instance == null) {
-            instance = new UpdateChecker();
-        }
+        if (instance == null) instance = new UpdateChecker();
         return instance;
     }
 
-    private final AtomicBoolean changelogLoading = new AtomicBoolean(false);
-
     public boolean isChecking() {
         return false;
-    }
-
-    public UpdateChecker() {
-
     }
 
     public Task<?> checkManually(Context context) {
         return check(context, true, true);
     }
 
-    public Task<?> showCurrentChangelog(Context context) {
-        if (!changelogLoading.compareAndSet(false, true)) {
-            return Task.runAsync(() -> {});
-        }
+    public Task<?> checkAuto(Context context) {
+        return check(context, false, false);
+    }
+
+    public Task<?> check(Context context, boolean showBeta, boolean showAlert) {
         return Task.runAsync(() -> {
-            try {
-                String res = NetworkUtils.doGet(NetworkUtils.toURL(LocaleUtils.isChinese(context) ? UPDATE_CHECK_URL_CN : UPDATE_CHECK_URL));
-                ArrayList<RemoteVersion> versions = JsonUtils.GSON.fromJson(res, new TypeToken<ArrayList<RemoteVersion>>(){}.getType());
-                RemoteVersion current = versions.stream()
-                        .filter(version -> version.getVersionCode() == getCurrentVersionCode(context))
-                        .findFirst()
-                        .orElse(null);
-                if (current == null || current.getDescription() == null || current.getDescription().isEmpty()) {
-                    Schedulers.androidUIThread().execute(() -> Toast.makeText(context, context.getString(R.string.update_changelog_not_found), Toast.LENGTH_SHORT).show());
-                    return;
-                }
-                Schedulers.androidUIThread().execute(() -> new ChangelogDialog(context, current).show());
+            if (showAlert) {
+                Schedulers.androidUIThread().execute(() -> Toast.makeText(context, context.getString(R.string.update_not_exist), Toast.LENGTH_SHORT).show());
+            }
+        });
+    }
+
+    public Task<?> showCurrentChangelog(Context context) {
+        return Task.runAsync(() -> Schedulers.androidUIThread().execute(() -> Toast.makeText(context, context.getString(R.string.update_changelog_not_found), Toast.LENGTH_SHORT).show()));
+    }
+
+    public static int getCurrentVersionCode(Context context) {
+        try {
+            return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionCode;
+        } catch (PackageManager.NameNotFoundException e) {
+            throw new IllegalStateException("Can't get current version code");
+        }
+    }
+
+    public static boolean isIgnore(Context context, int code) {
+        SharedPreferences prefs = context.getSharedPreferences("launcher", Context.MODE_PRIVATE);
+        return prefs.getInt("ignore_update", -1) == code;
+    }
+
+    public static void setIgnore(Context context, int code) {
+        context.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+                .edit().putInt("ignore_update", code).apply();
+    }
+}
